@@ -1,0 +1,73 @@
+services:
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  api:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    command: ["/app/api"]
+    ports:
+      - "8050:8050"
+    environment:
+      API_PORT: "8050"
+      API_HOST: "0.0.0.0"
+      WORKDIR: "/app/workdir"
+      REDIS_ADDR: "redis:6379"
+      REDIS_PASSWORD: ""
+      REDIS_DB: "0"
+      BATCH_TTL: "48h"
+      JOB_TTL: "48h"
+    volumes:
+      - worker_workdir:/app/workdir
+    depends_on:
+      redis:
+        condition: service_healthy
+
+  worker:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    command: ["/app/worker"]
+    environment:
+      REDIS_ADDR: "redis:6379"
+      REDIS_PASSWORD: ""
+      REDIS_DB: "0"
+      WORKDIR: "/app/workdir"
+      WORKER_CONCURRENCY: "5"
+      WORKER_POLL_INTERVAL: "300ms"
+      CLEANUP_AGE: "24h"
+      BATCH_TTL: "48h"
+      JOB_TTL: "48h"
+    volumes:
+      - worker_workdir:/app/workdir
+    depends_on:
+      redis:
+        condition: service_healthy
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    ports:
+      - "5173:5173"
+    environment:
+      VITE_API_BASE_URL: "http://localhost:8050"
+    volumes:
+      - ./frontend:/app
+      - /app/node_modules
+    depends_on:
+      - api
+
+volumes:
+  redis_data:
+  worker_workdir:

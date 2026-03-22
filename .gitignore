@@ -1,0 +1,8 @@
+.env
+frontend/node_modules/
+dist/
+workdir/
+*.log
+.DS_Store
+.idea/
+*.exe
